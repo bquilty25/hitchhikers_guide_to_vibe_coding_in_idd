@@ -1,0 +1,376 @@
+---
+title: "The Hitchhiker's Guide to Vibe Coding in IDD"
+subtitle: "GitHub Copilot Agents, Best Practices & Reproducible Research"
+author: "Billy Quilty"
+date: "14 April 2026"
+format:
+  revealjs:
+    theme: default
+    transition: slide
+    width: 1200
+    height: 800
+    margin: 0.1
+    embed-resources: true
+    smaller: true
+---
+
+## Welcome
+
+- RStudio + VS Code, both with Copilot signed in
+- R ≥ 4.3, `tidyverse`, `here`, `quarto`
+
+::: {.notes}
+Get everyone to run the setup check before anything else, fix any install issues now.
+:::
+
+---
+
+## "Vibe coding"
+
+> *"Vibe coding: you fully give in to the vibes, embrace exponential growth, and forget that the code even exists."*
+> — Andrej Karpathy, 2025
+
+::: {.notes}
+Read the quote, ask who has done this,
+Karpathy coined it, but the pattern is everywhere — paste code in, it half-works, you patch it, it breaks elsewhere,
+the question for today: what's the alternative?
+:::
+
+---
+
+## Today's plan (~80 min)
+
+| Part | Topic | Time |
+|------|-------|------|
+| 1 | Try it yourself (+ ChatGPT) | 10 min |
+| 2 | RStudio Copilot autocomplete | 5 min |
+| 3 | VS Code: project setup & configuration | 15 min |
+| 4 | The default agent | 10 min |
+| 5 | Custom agents & spec-driven dev | 20 min |
+
+::: {.notes}
+don't dwell on this, just orient them, point out timing is approximate.
+:::
+
+---
+
+# Your current workflow
+
+::: {.notes}
+ask the room: who uses ChatGPT in a browser tab while coding,
+walk through the copy-paste loop out loud, don't belabour it — they know it,
+the point: this works, but it's inefficient and not reproducible.
+:::
+
+---
+
+## Hands-on: load and plot the malaria data
+
+1. Load `data/malaria_facility_count_data.rds`
+2. Line plot of weekly cases by district
+
+Use ChatGPT/Gemini/Claude if you want. **10 minutes.**
+
+---
+
+## How did that go?
+
+::: {.notes}
+Ask 2-3 people what happened, what errors did you hit,
+draw out that ChatGPT doesn't see your files, column names, packages,
+each round trip loses context, hard to reproduce,
+transition: there's a better version of this.
+:::
+
+---
+
+# Part 2: Copilot in RStudio
+
+*5 minutes — demo*
+
+---
+
+## **DEMO:** Ghost text in RStudio
+
+::: {.notes}
+Open RStudio, type a comment:
+  # Load malaria data and parse date columns
+Show Copilot completing the code inline, tab to accept,
+
+then show what it's missing: ask it to do something project-specific,
+it doesn't know your folder structure, column names, conventions,
+
+transition: VS Code lets you tell it those things.
+:::
+
+---
+
+# Part 3: VS Code — Setup & Configuration
+
+*15 minutes*
+
+::: {.notes}
+get everyone to open VS Code → File → Open Folder → workshop repo,
+open Copilot Chat (Ctrl/Cmd + Shift + I), check everyone is signed in.
+:::
+
+---
+
+# Part 4: The Default Agent
+
+*10 minutes*
+
+---
+
+## Ask, Plan, and Agent mode
+
+**Ask**
+
+- Conversational
+- No tool access
+- Answers questions, suggests code
+
+**Plan**
+
+- Edits files directly
+- No terminal access
+- You review and apply changes
+
+**Agent**
+
+- Full tool access: reads files, runs code, edits, searches
+- Loops until it works
+- Asks approval before terminal commands
+
+::: {.notes}
+Ask: just chat, no file access, no edits, good for understanding something,
+Plan: can write to files but can't run code, you review the diff,
+Agent: the full thing — reads your project, runs R, iterates, this is what we're using today,
+custom agents (.agent.md) run in Agent mode with domain rules + skills loaded on top.
+:::
+
+---
+
+## **Hands-on:** Try the default agent
+
+**Ask:** *"Describe the structure of the malaria dataset in `data/`"*
+
+**Plan:** *"Load the malaria data and print the first 5 rows"*
+
+::: {.notes}
+Let them try both modes, ~5 minutes,
+circulate — watch for people who haven't signed in to GitHub, or have the wrong agent selected,
+key thing to notice: Plan mode asks for approval, you're in control.
+:::
+
+---
+
+# Part 5: Custom Agents & Protocols
+
+*20 minutes*
+
+---
+
+## Scripts vs agents
+
+```
+01_clean.R  →  02_analyse.R  →  03_plot.R  →  04_report.qmd
+```
+
+::: {.notes}
+Script pipeline: deterministic, reproducible, locked down, you write every line,
+agent: non-deterministic, iterates, explores, you write the rules,
+they're complements — use an agent to write the scripts, run the scripts to produce results.
+:::
+
+---
+
+## **SHOW:** `copilot-instructions.md`
+
+```
+.github/
+└── copilot-instructions.md
+```
+
+::: {.notes}
+Now introduce the configuration layer,
+open .github/copilot-instructions.md, walk through: language, pipe style, here::here(), dataset file path, column names, output standards,
+this is what made the default agent behave the way it did — it already knew the project,
+transition: agents and skills extend this further.
+:::
+
+---
+
+## **DEMO:** With vs without configuration
+
+::: {.notes}
+In Copilot Chat, ask: "Write a function to load the malaria data and calculate reporting delay,"
+
+first: with copilot-instructions.md intact,
+then: temporarily rename it to disable it, ask again,
+show the difference: with = here::here(), native pipe, correct column names, without = generic,
+
+restore the file when done.
+:::
+
+---
+
+## Agents and Skills
+
+| | `copilot-instructions.md` | Skill (`SKILL.md`) | Agent (`.agent.md`) |
+|--|--|--|--|
+| **What it is** | Always-on project context | Constraints + conventions | A named role |
+| **Scope** | This repo | Shareable across projects | Invoked on demand |
+| **Put here** | Paths, conventions | Rules that must hold every time | Role + tools + skills |
+
+::: {.notes}
+This is where the full picture comes together,
+skills are about consistency — without them, the agent makes different choices each session: chunk labels sometimes, not always; inline R sometimes, not always, a skill pins that down,
+- copilot-instructions.md: project facts, always loaded,
+- SKILL.md: constraints shareable across projects — epi concepts, Quarto structure,
+- .agent.md: a named role, picks up both, you select it in the chat panel.
+:::
+
+---
+
+## **SHOW:** What's in `.github/`
+
+```
+.github/
+├── copilot-instructions.md
+├── agents/
+│   └── analyst.agent.md
+└── skills/
+    ├── epi-analysis/SKILL.md
+    └── quarto-report/SKILL.md
+```
+
+::: {.notes}
+Now show the full .github/ folder,
+- analyst.agent.md: `skills: [epi-analysis, quarto-report]` — this is what pins down consistent behaviour,
+- epi-analysis/SKILL.md: epi week, age bands, reporting delay rules,
+- quarto-report/SKILL.md: chunk labels required, inline R required, figure cross-references required,
+
+without these: agent might label chunks sometimes, might not, might use inline R, might hardcode a number,
+with these: every report comes out the same way.
+:::
+
+---
+
+## Start with a protocol
+
+Before asking the agent to do anything, write `docs/protocol.md`:
+
+- What question are you answering?
+- What are the key variables?
+- What would "wrong" look like?
+
+::: {.notes}
+This is the most important thing in the workshop,
+the agent is only as good as the instructions it gets,
+a protocol is how you give it those instructions in a structured way,
+show docs/protocol.md if one exists, or talk through what it would contain for the malaria analysis.
+:::
+
+---
+
+## **Hands-on:** Sketch your protocol
+
+Open (or create) `docs/protocol.md`. Four lines:
+
+1. Question
+2. Key variables
+3. Outputs
+4. What would wrong look like?
+
+*3 minutes.*
+
+---
+
+## **DEMO:** Build your own agent
+
+::: {.callout-tip}
+`git commit` before starting — agents edit multiple files.
+:::
+
+::: {.notes}
+Ask participants to open analyst.agent.md and adapt it for their own project,
+if they don't have one in mind, use the malaria data,
+walk through: domain/role, 3-5 rules, where data lives,
+then select it in Copilot Chat, ask it to read their protocol, ask it to explore the data,
+watch for: agent not appearing in picker (needs .agent.md in .github/agents/), wrong tool permissions.
+:::
+
+---
+
+## Keeping the agent honest
+
+::: {.notes}
+Agents can only fix what they can see, make outputs visible,
+show: df |> glimpse(), count(), summarise with is.na(),
+ask the agent to check its own work — it reads those outputs,
+after a task: open the plot, does it look right? render the report, does the narrative match?
+epi-specific: parameter values, time units, sign conventions — these are exactly what AI gets subtly wrong.
+:::
+
+---
+
+# Wrap-Up
+
+---
+
+## The shape of a well-configured project
+
+```
+.github/
+├── copilot-instructions.md
+├── agents/analyst.agent.md
+└── skills/
+    ├── epi-analysis/SKILL.md
+    └── quarto-report/SKILL.md
+
+docs/protocol.md
+data/           ← raw data, never edited
+├── raw/         ← original files, never edited
+├── processed/   ← cleaned datasets, output of cleaning scripts
+R/               ← functions, not one big script
+outputs/         ← plots etc.
+```
+
+---
+
+
+## Key takeaways
+
+1. The ChatGPT copy-paste loop has a better alternative
+2. Configure once — instructions + agents persist every session
+3. Build agents for your domain — write the rules once
+4. Start with a protocol
+5. Make outputs visible
+6. Commit before you let the agent loose
+
+::: {.notes}
+read these out, pause after each one,
+ask: which of these will you actually do this week?
+:::
+
+---
+
+## Questions?
+
+- Agents not appearing in the picker?
+- Instructions not loading for `.R` files?
+- How to write a protocol for your project?
+
+::: {.notes}
+these are the three most common blockers — address them first if anyone is stuck,
+open floor after.
+:::
+
+---
+
+## Thank you
+
+**Billy Quilty**
+
+*`.github/` config and example agents are in the repo — take them.*

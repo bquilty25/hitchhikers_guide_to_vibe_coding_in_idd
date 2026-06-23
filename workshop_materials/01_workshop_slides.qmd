@@ -1,0 +1,850 @@
+---
+title: "The Hitchhiker's Guide to Vibe Coding in IDD"
+subtitle: "GitHub Copilot Agents, Best Practices & Reproducible Research"
+author: "Billy Quilty"
+date: "April 2026"
+format:
+  revealjs:
+    theme: default
+    transition: slide
+    navigation: true
+    width: 1200
+    height: 800
+    margin: 0.1
+    scrollable: true
+    preview-links: auto
+    embed-resources: true
+    smaller: true
+---
+
+## Welcome
+
+**You'll need:**
+
+- RStudio (with GitHub Copilot enabled) **and** VS Code with Copilot
+- R ≥ 4.3, `tidyverse`, `testthat`, `styler`, `here`, `quarto`
+- Malaria dataset in `data/` (provided)
+- Run `source("workshop_materials/07_test_setup.R")` to verify
+
+---
+
+## Today's goal
+
+You can already write R code.
+
+Today we focus on building **projects that scale** — that you can pick up six months later,
+hand to a collaborator, and let AI assist in a principled, reproducible way.
+
+---
+
+## "Vibe coding"
+
+> *"Vibe coding: you fully give in to the vibes, embrace exponential growth, and forget that the code even exists."*
+> — Andrej Karpathy, 2025
+
+::: {.columns}
+::: {.column width="50%"}
+**What it often looks like:**
+
+- `analysis_final_v3_REAL.R`
+- 47 scripts, no idea what half do
+- "It works, don't touch it"
+- Breaks when a column gets renamed
+- Reviewer asks for a reproducible workflow
+:::
+::: {.column width="50%"}
+**What it could look like:**
+
+- Copilot configured for *your* conventions
+- One function does one thing
+- Colleague can run it from a cold start
+- AI helps you go faster *and* cleaner
+- Reproducibility is the default
+:::
+:::
+
+
+
+---
+
+## Today's plan (~80 min)
+
+| Part | Topic | Time |
+|------|-------|------|
+| 1 | Try it yourself (+ ChatGPT) | 10 min |
+| 2 | RStudio Copilot autocomplete | 5 min |
+| 3 | VS Code: project setup & configuration | 15 min |
+| 4 | The default agent | 10 min |
+| 5 | Custom agents & spec-driven dev | 20 min |
+
+We use the same **malaria surveillance dataset** all the way through.
+
+---
+
+## The dataset
+
+Malaria facility count data from the **Epi R Handbook** dataset.
+
+- **Period:** May–August 2020
+- **Unit:** Facility-week observations, multiple districts
+- **Key variables:** `malaria_tot`, age bands (`0-4`, `5-14`, `15+`), `submitted_date`, `District`
+
+We'll analyse temporal trends, age distribution, and reporting delays.
+
+---
+
+# Part 1: Try It Yourself
+
+*10 minutes*
+
+---
+
+## Your current workflow
+
+Be honest — who does this?
+
+1. Open RStudio
+2. Start coding, hit a wall
+3. Switch to ChatGPT in a browser tab
+4. Copy code back into RStudio
+5. Hit an error → back to ChatGPT
+6. Repeat until it kind of works
+
+
+
+---
+
+## Hands-on: load and plot the malaria data
+
+Open **RStudio**. Try to:
+
+1. Load `data/malaria_facility_count_data.rds`
+2. Create a line plot of weekly cases by district
+
+You **can** use ChatGPT in a browser — in fact, please do. That's the point.
+
+**10 minutes. Go.**
+
+---
+
+## How did that go?
+
+::: {.columns}
+::: {.column width="50%"}
+**What you probably did:**
+
+- Described your data to ChatGPT from memory
+- Got code, pasted it into RStudio
+- Hit an error — wrong column name, wrong package
+- Went back to ChatGPT with the error message
+- Eventually scraped together something that worked
+:::
+::: {.column width="50%"}
+**The problems:**
+
+- ChatGPT can't see your data or files
+- Each round trip starts a fresh conversation
+- Copy-paste loses track of what changed
+- Hard to reproduce; hard to undo
+- Everyone ends up with different style
+:::
+:::
+
+::: {.fragment}
+```
+  Browser (ChatGPT)          RStudio
+  ┌──────────┐   copy-paste  ┌──────────┐
+  │          │ ────────────► │          │
+  │ "fix it" │               │ # error  │
+  │          │ ◄──────────── │          │
+  └──────────┘  paste error  └──────────┘
+```
+:::
+
+---
+
+# Part 2: Copilot in RStudio
+
+*5 minutes — instructor demo*
+
+---
+
+## Copilot in RStudio: ghost text
+
+::: {.columns}
+::: {.column width="50%"}
+Suggestions appear **inline** as you type. Tab to accept.
+
+Or write a comment, let Copilot suggest the code:
+
+```r
+# Load the malaria data and 
+# parse date columns
+```
+
+No browser switching. Suggestions in context.
+:::
+::: {.column width="50%"}
+**What's still missing:**
+
+- Doesn't know your project conventions
+- Can't run code or verify it works
+- One line at a time — no multi-step jobs
+- No tests, no style enforcement
+:::
+:::
+
+
+
+---
+
+# Part 3: VS Code — Project Setup & Configuration
+
+*15 minutes*
+
+---
+
+## What makes a good project repo?
+
+Self-explanatory to someone who has never seen it — including future you.
+
+```
+├── .github/
+│   ├── copilot-instructions.md       ← always-on: language, conventions, dataset
+│   ├── agents/
+│   │   └── analyst.agent.md          ← your domain role + which skills to invoke
+│   └── skills/
+│       ├── epi-analysis/
+│       │   └── SKILL.md              ← epi domain rules: epi week, age bands, delays
+│       └── quarto-report/
+│           └── SKILL.md              ← report structure, chunk labels, inline R
+├── R/                                ← named functions (not one big script)
+├── docs/protocol.md                  ← your analysis plan
+├── outputs/                          ← plots/tables you can verify
+├── data/
+└── README.md
+```
+
+---
+
+## `copilot-instructions.md` — the project contract
+
+Read at the start of every session, for every file type. Put things here that are always true about your project:
+
+```markdown
+## Language & Tools
+- R with tidyverse; Quarto for reports
+- Native pipe `|>`, snake_case names
+- `here::here()` for all file paths — never hardcoded strings
+
+## Dataset
+File: `here::here("data", "malaria_facility_count_data.rds")`
+Key columns: data_date, District, malaria_tot, malaria_rdt_0-4 ...
+
+## Output Standards
+- No hardcoded numbers in Quarto text — use inline R
+- Every code chunk has a `#| label:`
+```
+
+
+
+---
+
+## Agents and Skills
+
+Three primitives that configure Copilot's behaviour in VS Code:
+
+| | `copilot-instructions.md` | Skill (`SKILL.md`) | Agent (`.agent.md`) |
+|--|--|--|--|
+| **What it is** | Always-on project context | Constraints + conventions for a task type | A named role |
+| **Scope** | This repo | Shareable across projects | Invoked on demand |
+| **Put here** | Paths, column names, coding conventions | Rules that must hold every time | Role + tools + which skills to invoke |
+
+::: {.fragment}
+**Skills are about consistency.** Without them, the agent makes different choices each session — chunk labels sometimes present, sometimes not; inline R sometimes used, sometimes not. A skill pins that down.
+:::
+
+---
+
+## Everyone: open VS Code now
+
+1. Open VS Code → **File → Open Folder** → select the workshop repo
+2. Open Copilot Chat (`Ctrl/Cmd + Shift + I`)
+3. Make sure you're signed in to GitHub
+
+---
+
+## Demo: with vs without configuration {.demo}
+
+**In this repo:**
+
+1. `.github/copilot-instructions.md` — project-wide context
+2. `.github/agents/analyst.agent.md` — analyst role with `skills: [epi-analysis]`
+3. `.github/skills/epi-analysis/SKILL.md` — domain knowledge
+
+**Demo:** ask Copilot to write a data-loading function **with** vs **without**
+`copilot-instructions.md` loaded — observe the difference in output style.
+
+---
+
+# Part 4: The Default Agent
+
+*10 minutes*
+
+---
+
+## Ask vs Plan mode
+
+::: {.columns}
+::: {.column width="50%"}
+**Ask** — explore and understand
+
+- Reads your files, answers questions
+- Suggests code without running it
+- *"Why is there a mismatch between these dates?"*
+- *"Which variable has the most missing values?"*
+:::
+::: {.column width="50%"}
+**Plan** — act and iterate
+
+- Edits files, runs code, fixes errors
+- Loops until it works
+- *"Load the data and produce a weekly trend plot"*
+- Asks your **approval** before each terminal command
+:::
+:::
+
+Both read your **actual project files** — they know your column names, folder structure, existing code. Unlike ChatGPT: no copy-paste required.
+
+---
+
+## Hands-on: try the default agent {.demo}
+
+In VS Code Copilot Chat:
+
+**Ask:** *"Describe the structure of the malaria dataset in `data/`"*
+
+**Plan:** *"Load the malaria data and print the first 5 rows"*
+
+Notice how Plan mode asks for **your approval** before running each terminal command.
+
+---
+
+# Part 5: Custom Agents & Spec-Driven Development
+
+*15 minutes*
+
+---
+
+## What's an agent?
+
+A **Copilot agent** in VS Code can:
+
+- Read any file in your project
+- Edit files directly
+- Run R code in the terminal
+- Iterate: hit error → fix → re-run → fix again
+
+And a **custom agent** does all that while following your project's specific rules.
+
+---
+
+## Scripts vs agents
+
+The classic scientific workflow: one script per step, run them in order.
+
+```
+01_clean.R  →  02_analyse.R  →  03_plot.R  →  04_report.qmd
+```
+
+|  | Script pipeline | Agent |
+|--|--|--|
+| **You write** | Every line of code | Instructions and rules |
+| **Deterministic?** | ✅ Runs the same way every time | ❌ Non-deterministic by nature |
+| **Good for** | Locking down a finished analysis | Exploring, drafting, iterating |
+| **Catches errors** | Fails loudly at the broken step | Needs you to check outputs |
+| **You review** | The outputs | The code *and* the outputs |
+
+::: {.fragment}
+**They're complementary.**
+Use an agent to write and iterate on your scripts. Run those scripts directly to reproduce results.
+:::
+
+---
+
+## Why custom agents?
+
+Plan mode is powerful but generic. A **custom agent** adds domain knowledge:
+
+- **Role:** *"You are a spatial epidemiologist"*
+- **Rules:** *"always use `here::here()`"*, *"validate data before analysing"*
+- **Project layout:** where data lives, where outputs go
+
+Write it once.
+
+---
+
+## `.agent.md` — a template
+
+```markdown
+---
+name: "Analyst"
+description: "Use for data analysis and exploration."
+tools: [read, edit, search, execute]
+skills: [epi-analysis, quarto-report]
+---
+
+You are a [your domain] researcher.
+
+- Data lives in `data/`; always load with `here::here()`
+- Use [your language/packages] and [your style conventions]
+- Save plots to `outputs/figures/`
+- Read `docs/protocol.md` before starting any task
+- Always print a data summary before writing analysis code
+```
+
+---
+
+## Selecting an agent in VS Code
+
+In Copilot Chat, click the **agent dropdown** at the top of the panel.
+Your agents appear automatically once `.github/agents/*.agent.md` files exist.
+
+Or inline: `@Analyst explore the data in data/`
+
+---
+
+## Giving the agent context
+
+**Persistent (automatic):**
+
+- `copilot-instructions.md` — always loaded
+- `.agent.md` — loaded when you select that agent
+- Skills listed in `.agent.md` — domain knowledge loaded on start
+
+**Session context (you provide each time):**
+
+```
+@Analyst
+I'm working on [brief description].
+Read these before starting:
+- docs/protocol.md
+- R/analysis.R
+```
+
+If a colleague would need to read it to do the task, so does the agent.
+
+::: {.fragment}
+*Context has limits — prioritise the most relevant files, don't include everything.*
+:::
+
+---
+
+## What to include as context
+
+| What | When to include |
+|------|-----------------|
+| `docs/protocol.md` | Always — defines the question and approach |
+| Existing scripts / functions | When building on or modifying existing code |
+| Data dictionary / README | When working with new or complex data |
+| Previous output files | When the agent needs to check or extend them |
+| Error messages | When debugging — paste the full error |
+
+You can drag files into the Copilot Chat panel, or reference them by path.
+The agent will read them before responding.
+
+---
+
+## Start with a protocol
+
+Write `docs/protocol.md` before asking the agent to do anything:
+
+- What question are you answering?
+- What are the key variables?
+- What outputs do you need?
+- What would "wrong" look like?
+
+```
+@YourAgent Read docs/protocol.md before doing anything.
+```
+
+::: {.fragment}
+Start rough. Let the agent help expand it.
+:::
+
+---
+
+## Hands-on: sketch your protocol {.demo}
+
+Open `docs/protocol.md` (or create it) and write four lines:
+
+1. **Question:** What am I trying to show or answer?
+2. **Variables:** What do the key columns mean?
+3. **Outputs:** What does “done” look like?
+4. **Red flags:** What would a wrong result look like?
+
+*3 minutes. A rough draft is enough to guide the agent.*
+
+<!--
+---
+
+## Demo: build your own agent {.demo}
+
+For tasks you repeat across projects, write them once:
+
+```markdown
+---
+description: "Scaffold a new R analysis script following project conventions"
+agent: "agent"
+argument-hint: "Describe the data and analysis goal"
+---
+
+Create a new analysis script in R/ that:
+- Sources R/analysis.R for shared functions
+- Has section structure: Load → Prepare → Analyse → Visualise
+- Saves output to appropriate locations
+- Is fully reproducible from a fresh R session
+```
+
+Invoke with `/new-analysis Analyse dengue cases by week and province`
+-->
+
+---
+
+## Demo: build your own agent {.demo}
+
+::: {.callout-tip}
+**Before you start:** `git commit` your current state. Agents edit multiple files — a clean commit means you can always undo.
+:::
+
+1. Open `.github/agents/analyst.agent.md` — read the structure
+2. Create a new `.agent.md` for **your own project or data problem**:
+   - What's your domain and role?
+   - What tools should it have?
+   - What are your 3–5 non-negotiable rules?
+   - Where does your data live?
+3. Select it in Copilot Chat and ask it to explore your data
+4. Ask it to read a protocol document you've started
+
+*You can use the malaria data for now — but think about your actual PhD project.*
+
+---
+
+## Keeping the agent honest: checks
+
+The agent can only fix what it can see. Make outputs visible:
+
+::: {.columns}
+::: {.column width="50%"}
+**While writing code:**
+
+```r
+# Print summaries the agent can read back
+df |> glimpse()
+df |> count(District)
+df |> summarise(across(where(is.numeric), 
+                       \(x) sum(is.na(x))))
+```
+
+If you ask the agent to check its own work,
+it reads these outputs and self-corrects.
+:::
+::: {.column width="50%"}
+**After a task is done:**
+
+- Open the plot in `images/` — does it look right?
+- Render the vignette — does the narrative match?
+- Run `dplyr::count()` on any new grouping variable
+- Check for implausible values: dates in the future, negative counts
+:::
+:::
+
+::: {.fragment}
+*Vignettes and plots are not just outputs — they are your visual debugger.*
+:::
+
+::: {.fragment}
+**In epi modelling specifically:** AI gets parameter values, time units, and sign conventions subtly wrong — these are exactly the things that look right until you check closely.
+:::
+
+<!--
+---
+
+## Analysis specs for complex work
+
+For multi-part analyses, write a **specification document** first:
+
+- Define data sources and key variables
+- List each function with **acceptance criteria**
+- Specify output file locations and formats
+- Acceptance criteria map directly to test cases
+
+Then hand it to the analyst agent:
+
+```
+@Analyst Read workshop_materials/06_analysis_plan.md
+and implement everything it describes.
+```
+-->
+
+---
+
+# Wrap-Up
+
+<!--
+---
+
+## Why test AI-generated code? {.unnumbered}
+
+---
+
+Especially as a PhD student:
+
+- **You're still learning** what "correct" looks like — tests make "correct" explicit
+- **AI makes plausible-looking mistakes** that pass visual inspection
+- **Your analysis grows** — tests prevent regressions as you add new sections
+- **Collaborators change things** — tests protect your assumptions
+
+> *"Tests are documentation that runs."*
+
+---
+
+## testthat basics
+
+```r
+# tests/testthat/test-analysis.R
+
+test_that("weekly_summary has one row per week-district", {
+  df <- load_malaria_data() |>
+    prep_malaria_data() |>
+    weekly_summary()
+
+  n_expected <- n_distinct(df$week) * n_distinct(df$District)
+  expect_equal(nrow(df), n_expected)
+})
+```
+
+Run all tests:
+
+```r
+testthat::test_dir("tests/testthat")
+```
+
+---
+
+## Scripts vs functions: testability
+
+The key insight: scripts are hard to test; **functions are easy to test**.
+
+```r
+# Hard to test (script-style)
+malaria_data <- readRDS(path)
+malaria_data <- malaria_data |> mutate(reporting_delay = ...)
+
+# Easy to test (function-style)
+prep_malaria_data <- function(df) {
+  df |> mutate(reporting_delay = ...)
+}
+```
+
+`R/analysis.R` does this:
+`load_malaria_data()`, `prep_malaria_data()`, `weekly_summary()`, three plot functions.
+
+---
+
+## The tester agent
+
+The **Tester** agent knows:
+
+- To use the `testthat` framework
+- To mirror source structure (`test-analysis.R` mirrors `analysis.R`)
+- To cover: return type, dimensions, value range invariants, edge cases
+- Not to write tests that just re-implement the function
+
+---
+
+## Demo 3: Generate tests from code {.demo}
+
+1. Switch to the **Tester** agent
+2. Ask: *"Write unit tests for `R/analysis.R`"*
+3. It generates `tests/testthat/test-analysis.R`
+4. Run: `testthat::test_dir("tests/testthat")` — all pass
+5. Deliberately break a function — run again — a test catches it
+
+---
+
+## Tests as acceptance criteria
+
+Tests turn your specification into **verifiable requirements**:
+
+```r
+test_that("proportions are in [0, 1]", {
+  df <- load_malaria_data() |> prep_malaria_data()
+  expect_true(all(df$prop_0_4 >= 0 & df$prop_0_4 <= 1, na.rm = TRUE))
+})
+```
+
+This also documents your assumptions for collaborators — clearly, unambiguously,
+in a form that fails loudly when violated.
+
+---
+
+## Hooks vs instructions
+
+|  | Instructions | Hooks |
+|--|--|--|
+| **Type** | Guidance (non-deterministic) | Shell commands (deterministic) |
+| **Effect** | Copilot *tends* to follow | Always runs |
+| **Use for** | Style preferences, context | Enforcement, validation |
+
+*"Instructions ask. Hooks enforce."*
+
+---
+
+## PostToolUse hook: auto-formatting
+
+Every time Copilot edits an R file, automatically run `styler`:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "type": "command",
+        "command": "Rscript -e \"styler::style_dir('R/')\"",
+        "timeout": 30
+      }
+    ]
+  }
+}
+```
+
+Stored in `.github/hooks/post-edit.json`.
+
+---
+
+## Git hooks: keep the repo clean
+
+Beyond Copilot hooks, integrate with git:
+
+```r
+install.packages("precommit")
+precommit::use_precommit()
+```
+
+This adds pre-commit hooks that run automatically on `git commit`:
+
+- `styler` — format R files
+- `lintr` — catch style issues
+- `spelling` — check for typos in comments and docs
+
+No more forgetting to format before committing.
+
+---
+
+## Commit automation
+
+Copilot can draft commit messages from staged changes:
+
+1. Stage your changes: `git add R/analysis.R`
+2. Ask Copilot Chat: *"Write a conventional commit message for my staged changes"*
+3. Review and use it
+
+Conventional commit format: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`
+
+---
+
+## SessionStart hook: inject context
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "echo '{\"systemMessage\": \"Project: malaria surveillance. Key files: R/analysis.R (core functions), tests/testthat/ (test suite), .github/ (agent config).\"}'",
+        "timeout": 5
+      }
+    ]
+  }
+}
+```
+
+Every agent session starts knowing which project it's in.
+-->
+
+---
+
+## The shape of a well-configured project
+
+```
+.github/
+├── copilot-instructions.md         ← always-on: language, conventions, dataset
+├── agents/
+│   └── analyst.agent.md            ← your domain role + which skills to invoke
+└── skills/
+    ├── epi-analysis/SKILL.md       ← epi domain rules
+    └── quarto-report/SKILL.md      ← report structure + chunk conventions
+
+docs/protocol.md              ← your analysis plan (living document)
+R/                            ← named functions, not one big script
+outputs/                      ← plots + tables you can verify
+```
+
+
+
+---
+
+## The journey
+
+| | ChatGPT copy-paste | RStudio Copilot | VS Code + configured agents |
+|--|--|--|--|
+| Sees your project | ❌ | ✅ | ✅ |
+| Knows your style | ❌ | ❌ | ✅ |
+| Multi-step workflows | ❌ | ❌ | ✅ |
+| Follows your protocol | ❌ | ❌ | ✅ |
+| Reproducible | ❌ | Partially | ✅ |
+
+---
+
+## Key takeaways
+
+1. **The ChatGPT copy-paste loop has a better alternative** — use it
+2. **Configure once, benefit always** — instructions + agents persist across every session
+3. **Build agents for your domain** — write the rules once, stop re-explaining
+4. **Start with a protocol** — your plan guides the agent, and both evolve together
+5. **Make outputs visible** — prints + plots are your check against silent errors
+6. **Commit before you let the agent loose** — a clean checkpoint means you can always undo
+
+---
+
+## Vibe coding done sensibly
+
+You will use AI to write code you don't fully understand. That's fine.
+
+| Messy vibe coding | Structured vibe coding |
+|---|---|
+| Paste and pray | Configured agents + project instructions |
+| One huge script | Named functions in `R/` |
+| No version control | Git from day one |
+| "Trust me it works" | Visible outputs + checks |
+| Throw away after thesis | Colleagues can run it too |
+
+A bit of structure means the speed doesn't create problems down the line.
+
+---
+
+## Questions?
+
+- Getting agents to appear in the picker?
+- Instructions not loading for `.R` files?
+- How to write a protocol document?
+- Adapting this for your own project?
+
+---
+
+## Thank you
+
+**Billy Quilty**
+
+*Full `.github/` configuration and example agents are in the workshop repo — take them, adapt them.*

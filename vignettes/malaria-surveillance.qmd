@@ -1,0 +1,185 @@
+---
+title: "Malaria Surveillance Analysis"
+subtitle: "Temporal trends, age distribution, and reporting delays"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+    theme: flatly
+execute:
+  echo: false
+  message: false
+  warning: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(scales)
+library(knitr)
+library(here)
+
+source(here::here("R", "analysis.R"))
+
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 8,
+  fig.height = 5
+)
+```
+
+```{r}
+#| label: load-data
+#| include: false
+malaria_raw <- load_malaria_data()
+malaria <- prep_malaria_data(malaria_raw)
+weekly <- weekly_summary(malaria)
+district_summary <- summarise_by_district(malaria)
+```
+
+## Summary
+
+- The dataset contains **`r nrow(malaria_raw)`** facility-week observations across **`r n_distinct(malaria_raw$District)`** districts, covering `r format(min(malaria_raw$data_date), "%B %Y")` to `r format(max(malaria_raw$data_date), "%B %Y")`.
+- A total of **`r format(sum(district_summary$total_cases), big.mark = ",")`** malaria cases were recorded over the study period, with peak transmission in `r format(malaria_raw$data_date[which.max(malaria_raw$malaria_tot)], "%B %Y")`.
+- Children aged 0–4 accounted for `r percent(sum(district_summary$total_0_4) / sum(district_summary$total_cases), accuracy = 1)` of all cases, consistently the most affected age group across all districts.
+- Age group distributions and temporal trends varied substantially between districts, suggesting localised drivers of transmission.
+- The median reporting delay was `r median(malaria$reporting_delay, na.rm = TRUE)` days, with variation by district affecting the timeliness of surveillance-based decisions.
+
+---
+
+## Introduction
+
+This report presents a reproducible analysis of malaria facility surveillance data from the
+[Epi R Handbook](https://epirhandbook.com/) dataset. The data covers facility-level case counts
+across multiple districts from May to August 2020.
+
+Analysis functions are defined in `R/analysis.R` and independently tested in
+`tests/testthat/test-analysis.R`. This document sources those functions directly — no analysis
+code is duplicated here.
+
+---
+
+## Data
+
+The dataset contains **`r nrow(malaria_raw)`** facility-week observations across
+**`r n_distinct(malaria_raw$District)`** districts and
+**`r n_distinct(malaria_raw$location_name)`** facilities, covering
+`r format(min(malaria_raw$data_date), "%B %Y")` to
+`r format(max(malaria_raw$data_date), "%B %Y")`.
+
+Key variables include: total malaria RDT-confirmed cases (`malaria_tot`), case counts
+stratified by age group (0–4, 5–14, 15+ years), reporting date, and submission date from which
+reporting delay is derived.
+
+---
+
+## Results
+
+### Temporal Trends
+
+```{r}
+#| label: fig-temporal
+#| fig-cap: "Weekly malaria cases by district, May–August 2020. Dashed lines show LOESS smoothed trends."
+#| fig-alt: "Line chart showing weekly malaria case counts for each district from May to August 2020, with dashed LOESS trend lines."
+#| fig-width: 9
+#| fig-height: 5
+plot_temporal_trends(weekly)
+```
+
+@fig-temporal shows the trajectory of weekly cases across districts. Total cases over the period
+were `r format(sum(district_summary$total_cases), big.mark = ",")`.
+
+```{r}
+#| label: tbl-district
+#| tbl-cap: "Summary of malaria cases by district."
+district_summary |>
+  select(District, total_cases, num_facilities, peak_date, avg_reporting_delay) |>
+  mutate(
+    total_cases = format(total_cases, big.mark = ","),
+    avg_reporting_delay = round(avg_reporting_delay, 1)
+  ) |>
+  kable(col.names = c(
+    "District", "Total cases", "Facilities",
+    "Peak date", "Mean reporting delay (days)"
+  ))
+```
+
+---
+
+### Age Distribution
+
+```{r}
+#| label: fig-age
+#| fig-cap: "Age group distribution of malaria cases by district. Stacked area shows the proportion of cases in each age band."
+#| fig-alt: "Stacked area chart faceted by district showing proportions of malaria cases in the 0–4, 5–14, and 15+ age groups over time."
+#| fig-width: 10
+#| fig-height: 5
+plot_age_distribution(weekly)
+```
+
+Overall, `r percent(sum(district_summary$total_0_4) / sum(district_summary$total_cases), accuracy = 1)`
+of cases were in the 0–4 age group,
+`r percent(sum(district_summary$total_5_14) / sum(district_summary$total_cases), accuracy = 1)`
+in the 5–14 group, and
+`r percent(sum(district_summary$total_15_plus) / sum(district_summary$total_cases), accuracy = 1)`
+in the 15+ group (see @fig-age).
+
+---
+
+### Reporting Delays
+
+```{r}
+#| label: fig-delays
+#| fig-cap: "Average weekly reporting delay by district — days between case occurrence and submission."
+#| fig-alt: "Line chart showing average weekly reporting delay in days for each district from May to August 2020."
+#| fig-width: 9
+#| fig-height: 5
+plot_reporting_delays(weekly)
+```
+
+```{r}
+#| label: tbl-delays
+#| tbl-cap: "Reporting delay summary by district."
+malaria |>
+  group_by(District) |>
+  summarise(
+    median_delay = median(reporting_delay, na.rm = TRUE),
+    pct_within_7 = mean(reporting_delay <= 7, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(pct_within_7 = percent(pct_within_7, accuracy = 1)) |>
+  kable(col.names = c("District", "Median delay (days)", "Reported within 7 days"))
+```
+
+The median reporting delay across all facilities was
+`r median(malaria$reporting_delay, na.rm = TRUE)` days
+(see @fig-delays and @tbl-delays).
+
+---
+
+## Discussion
+
+Malaria case counts show substantial temporal variation across districts (see @fig-temporal), with
+peak transmission occurring in `r format(malaria_raw$data_date[which.max(malaria_raw$malaria_tot)], "%B %Y")`.
+Age group distributions differ across districts (see @fig-age), with children under 5 consistently
+the most affected group. Reporting delays vary by district and over time (see @fig-delays), with
+implications for the timeliness of surveillance-based decision-making.
+
+These findings highlight the need for district-targeted interventions and investment in timely
+reporting infrastructure to support outbreak response.
+
+---
+
+## How to Reproduce
+
+```r
+# Run the test suite
+testthat::test_dir("tests/testthat")
+
+# Re-render this vignette
+quarto::quarto_render("vignettes/malaria-surveillance.qmd")
+```

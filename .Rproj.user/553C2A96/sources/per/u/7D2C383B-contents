@@ -1,0 +1,2 @@
+data <- readRDS("data/malaria_facility_count_data.rds")
+library(ggplot2)
